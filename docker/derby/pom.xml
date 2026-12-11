@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Sert uniquement à télécharger les JAR de Derby 10.17 pour l'image du serveur de base. -->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <groupId>fr.ubo.mobilite</groupId>
+    <artifactId>derby-serveur</artifactId>
+    <version>1.0</version>
+    <packaging>pom</packaging>
+    <properties>
+        <derby.version>10.17.1.0</derby.version>
+    </properties>
+    <dependencies>
+        <dependency><groupId>org.apache.derby</groupId><artifactId>derby</artifactId><version>${derby.version}</version></dependency>
+        <dependency><groupId>org.apache.derby</groupId><artifactId>derbynet</artifactId><version>${derby.version}</version></dependency>
+        <dependency><groupId>org.apache.derby</groupId><artifactId>derbytools</artifactId><version>${derby.version}</version></dependency>
+        <dependency><groupId>org.apache.derby</groupId><artifactId>derbyclient</artifactId><version>${derby.version}</version></dependency>
+        <dependency><groupId>org.apache.derby</groupId><artifactId>derbyshared</artifactId><version>${derby.version}</version></dependency>
+    </dependencies>
+</project>

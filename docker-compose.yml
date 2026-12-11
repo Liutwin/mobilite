@@ -1,0 +1,31 @@
+# =====================================================================
+# MobiliteServiceREST + serveur Derby, chacun dans son conteneur.
+#   docker compose up --build
+# Service : http://localhost:8080/MobiliteServiceREST/webresources/ligne/trafic
+# Base    : jdbc:derby://localhost:1527/mobiliteBDD (utilisateur/mot de passe mobilite)
+# Auteurs : Liutwin / Claude
+# =====================================================================
+services:
+  derby:
+    build:
+      context: .
+      dockerfile: docker/derby/Dockerfile
+    image: mobilite-derby
+    ports:
+      - "1527:1527"
+    volumes:
+      - donnees-derby:/data
+
+  application:
+    build: .
+    image: mobilite-service
+    depends_on:
+      derby:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:derby://derby:1527/mobiliteBDD
+    ports:
+      - "8080:8080"
+
+volumes:
+  donnees-derby:

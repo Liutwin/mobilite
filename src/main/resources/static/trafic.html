@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<!--
+  Client web de test de trafic.1 (équivalent de ClientTraficGraphique).
+  Servi par Spring Boot depuis src/main/resources/static/ :
+    http://localhost:8080/MobiliteServiceREST/trafic.html
+  Même origine que le service : aucun réglage CORS nécessaire.
+  Auteurs : Liutwin / Claude
+-->
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Client trafic.1 – MobiliteServiceREST</title>
+<style>
+  :root {
+    --fond: #f5f6f8; --carte: #fff; --texte: #1d1f23; --discret: #5f6670; --bord: #d9dce1;
+    --accent: #1f5fbf; --vert: #1e7b34; --orange: #b86e00; --rouge: #b3261e;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         background: var(--fond); color: var(--texte); }
+  main { max-width: 960px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sous-titre { color: var(--discret); margin: 0 0 20px; }
+  .onglets { display: flex; gap: 4px; border-bottom: 1px solid var(--bord); }
+  .onglets button { border: 1px solid transparent; border-bottom: none; background: none; padding: 8px 16px;
+                    font: inherit; color: var(--discret); cursor: pointer; border-radius: 6px 6px 0 0; }
+  .onglets button[aria-selected="true"] { background: var(--carte); border-color: var(--bord);
+                    color: var(--texte); font-weight: 600; margin-bottom: -1px; }
+  section { background: var(--carte); border: 1px solid var(--bord); border-top: none; padding: 20px;
+            border-radius: 0 0 8px 8px; }
+  section[hidden] { display: none; }
+  form { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin-bottom: 18px; }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--discret); }
+  input { font: inherit; padding: 7px 9px; border: 1px solid var(--bord); border-radius: 6px; width: 150px; }
+  input#code { width: 90px; }
+  .bouton { font: inherit; font-weight: 600; padding: 8px 18px; border: none; border-radius: 6px;
+            background: var(--accent); color: #fff; cursor: pointer; }
+  .bouton:disabled { opacity: .5; cursor: wait; }
+  .requete { font-family: ui-monospace, Consolas, monospace; font-size: 13px; color: var(--discret); min-height: 1.4em; }
+  .statut { font-weight: 600; min-height: 1.4em; margin: 2px 0 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--bord); }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .03em; color: var(--discret); }
+  td.code { font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+  .ok, .NORMAL { color: var(--vert); font-weight: 600; }
+  .RALENTI { color: var(--orange); font-weight: 600; }
+  .ko, .INTERROMPU { color: var(--rouge); font-weight: 600; }
+  .bilan { font-weight: 600; margin-top: 14px; }
+  .vide { color: var(--discret); font-style: italic; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Client trafic.1</h1>
+  <p class="sous-titre">MobiliteServiceREST – <code>GET /ligne/trafic</code> (Spring Boot)</p>
+
+  <div class="onglets" role="tablist">
+    <button role="tab" aria-selected="true" data-onglet="consultation">Consultation</button>
+    <button role="tab" aria-selected="false" data-onglet="scenarios">Scénarios</button>
+  </div>
+
+  <section id="consultation">
+    <form id="filtres">
+      <label>Mode
+        <input id="mode" list="modes" placeholder="tous" autocomplete="off">
+      </label>
+      <label>Code ligne
+        <input id="code" placeholder="tous" autocomplete="off">
+      </label>
+      <label>État
+        <input id="etat" list="etats" placeholder="tous" autocomplete="off">
+      </label>
+      <button class="bouton" type="submit">Consulter</button>
+    </form>
+    <datalist id="modes"><option>metro</option><option>rer</option><option>transilien</option><option>tram</option><option>bus</option></datalist>
+    <datalist id="etats"><option>normal</option><option>ralenti</option><option>interrompu</option></datalist>
+
+    <div class="requete" id="requete"></div>
+    <div class="statut" id="statut"></div>
+    <table>
+      <thead><tr><th>Mode</th><th>Ligne</th><th>État du trafic</th></tr></thead>
+      <tbody id="lignes"></tbody>
+    </table>
+  </section>
+
+  <section id="scenarios" hidden>
+    <button class="bouton" id="jouer">Jouer les 6 scénarios</button>
+    <table style="margin-top:16px">
+      <thead><tr><th>Scénario</th><th>Requête</th><th>Attendu</th><th>Obtenu</th><th>Verdict</th></tr></thead>
+      <tbody id="resultats"></tbody>
+    </table>
+    <div class="bilan" id="bilan"></div>
+  </section>
+</main>
+
+<script>
+  // URL relative : la page est servie par l'application, sous le même context-path
+  const URL_TRAFIC = "webresources/ligne/trafic";
+
+  // Mêmes scénarios que ClientTrafic / ClientTraficGraphique (jeu de données MobiliteDonnees.sql)
+  const SCENARIOS = [
+    { titre: "Toutes les lignes",          statut: 200, nombre: 4 },
+    { titre: "Lignes de métro",            mode: "metro",                statut: 200, nombre: 2 },
+    { titre: "Tram T2 (casse ignorée)",    mode: "tram", code: "t2",     statut: 200, nombre: 1 },
+    { titre: "Lignes ralenties",           etat: "ralenti",              statut: 200, nombre: 1 },
+    { titre: "Erreur : mode inconnu",      mode: "avion",                statut: 400, nombre: 0 },
+    { titre: "Erreur : ligne inexistante", mode: "metro", code: "99",    statut: 404, nombre: 0 }
+  ];
+
+  const $ = id => document.getElementById(id);
+
+  /** Chaîne de requête avec les seuls filtres renseignés (comme TraficClient.parametres). */
+  function parametres({ mode, code, etat }) {
+    const p = new URLSearchParams();
+    for (const [nom, valeur] of Object.entries({ mode, code, etat })) {
+      if (valeur && valeur.trim()) p.append(nom, valeur.trim());
+    }
+    const s = p.toString();
+    return s ? "?" + s : "";
+  }
+
+  /** Appelle trafic.1 en XML et renvoie { statut, lignes, message }. */
+  async function etatTrafic(filtres) {
+    const reponse = await fetch(URL_TRAFIC + parametres(filtres), { headers: { Accept: "application/xml" } });
+    const corps = await reponse.text();
+    if (reponse.status !== 200) return { statut: reponse.status, lignes: [], message: corps };
+    const doc = new DOMParser().parseFromString(corps, "application/xml");
+    if (doc.querySelector("parsererror")) throw new Error("Réponse XML illisible");
+    const texte = (el, balise) => el.getElementsByTagName(balise)[0]?.textContent ?? "";
+    const lignes = [...doc.getElementsByTagName("ligne")].map(l => ({
+      code: texte(l, "code"), mode: texte(l, "mode"), etatTrafic: texte(l, "etatTrafic")
+    }));
+    return { statut: 200, lignes, message: null };
+  }
+
+  function cellule(ligne, texte, classe) {
+    const td = ligne.insertCell();
+    td.textContent = texte;
+    if (classe) td.className = classe;
+  }
+
+  const INJOIGNABLE = "Service injoignable : vérifiez que l'application Spring Boot est démarrée.";
+
+  // ---- Onglets
+  document.querySelectorAll("[data-onglet]").forEach(bouton => bouton.addEventListener("click", () => {
+    document.querySelectorAll("[data-onglet]").forEach(b => {
+      const actif = b === bouton;
+      b.setAttribute("aria-selected", actif);
+      $(b.dataset.onglet).hidden = !actif;
+    });
+  }));
+
+  // ---- Consultation
+  $("filtres").addEventListener("submit", async evenement => {
+    evenement.preventDefault();
+    const filtres = { mode: $("mode").value, code: $("code").value, etat: $("etat").value };
+    const bouton = evenement.submitter ?? evenement.target.querySelector("button");
+    $("requete").textContent = "GET /ligne/trafic" + parametres(filtres);
+    $("statut").textContent = "Appel en cours…";
+    $("statut").className = "statut";
+    $("lignes").replaceChildren();
+    bouton.disabled = true;
+    try {
+      const r = await etatTrafic(filtres);
+      if (r.message !== null) {
+        $("statut").textContent = `HTTP ${r.statut} – ${r.message}`;
+        $("statut").className = "statut ko";
+      } else {
+        $("statut").textContent = `HTTP ${r.statut} – ${r.lignes.length} ligne(s)`;
+        $("statut").className = "statut ok";
+        if (r.lignes.length === 0) {
+          const l = $("lignes").insertRow(); cellule(l, "Aucune ligne.", "vide"); l.cells[0].colSpan = 3;
+        }
+        for (const ligne of r.lignes) {
+          const l = $("lignes").insertRow();
+          cellule(l, ligne.mode); cellule(l, ligne.code); cellule(l, ligne.etatTrafic, ligne.etatTrafic.toUpperCase());
+        }
+      }
+    } catch (e) {
+      $("statut").textContent = e instanceof TypeError ? INJOIGNABLE : "Erreur : " + e.message;
+      $("statut").className = "statut ko";
+    } finally {
+      bouton.disabled = false;
+    }
+  });
+
+  // ---- Scénarios
+  $("jouer").addEventListener("click", async () => {
+    $("jouer").disabled = true;
+    $("resultats").replaceChildren();
+    $("bilan").textContent = "";
+    let echecs = 0;
+    try {
+      for (const s of SCENARIOS) {
+        const r = await etatTrafic(s);
+        const conforme = r.statut === s.statut && r.lignes.length === s.nombre;
+        if (!conforme) echecs++;
+        const l = $("resultats").insertRow();
+        cellule(l, s.titre);
+        cellule(l, "GET /ligne/trafic" + parametres(s), "code");
+        cellule(l, `${s.statut}, ${s.nombre} ligne(s)`);
+        cellule(l, r.message !== null ? `${r.statut} – ${r.message}` : `${r.statut}, ${r.lignes.length} ligne(s)`);
+        cellule(l, conforme ? "OK" : "ÉCHEC", conforme ? "ok" : "ko");
+      }
+      const total = SCENARIOS.length;
+      $("bilan").textContent = echecs === 0
+        ? `Bilan : ${total} scénarios sur ${total} réussis.`
+        : `Bilan : ${echecs} scénario(s) en échec sur ${total}.`;
+      $("bilan").className = "bilan " + (echecs === 0 ? "ok" : "ko");
+    } catch (e) {
+      $("bilan").textContent = e instanceof TypeError ? INJOIGNABLE : "Erreur : " + e.message;
+      $("bilan").className = "bilan ko";
+    } finally {
+      $("jouer").disabled = false;
+    }
+  });
+</script>
+</body>
+</html>

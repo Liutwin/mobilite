@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<!--
+  Client web de MobiliteServiceREST : trafic.1, itinéraire.2, horaire.3, espace.1, titres.2
+  et un onglet de scénarios de test (repris de la suite SoapUI).
+  Servi par Spring Boot depuis src/main/resources/static/ :
+    http://localhost:8080/MobiliteServiceREST/mobilite.html
+  Même origine que le service : aucun réglage CORS nécessaire.
+  Auteurs : Liutwin / Claude
+-->
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MobiliteServiceREST – client web</title>
+<style>
+  :root {
+    --fond: #f5f6f8; --carte: #fff; --texte: #1d1f23; --discret: #5f6670; --bord: #d9dce1;
+    --accent: #1f5fbf; --accent-clair: #e8f0fc; --vert: #1e7b34; --orange: #b86e00; --rouge: #b3261e;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         background: var(--fond); color: var(--texte); }
+  main { max-width: 1040px; margin: 0 auto; padding: 24px 16px 48px; }
+  header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
+  h1 { font-size: 22px; margin: 0 0 2px; }
+  h2 { font-size: 16px; margin: 0 0 12px; }
+  .sous-titre { color: var(--discret); margin: 0; }
+  .session { font-size: 14px; color: var(--discret); text-align: right; }
+  .session strong { color: var(--texte); }
+  .onglets { display: flex; gap: 2px; border-bottom: 1px solid var(--bord); overflow-x: auto; }
+  .onglets button { border: 1px solid transparent; border-bottom: none; background: none; padding: 8px 14px;
+                    font: inherit; color: var(--discret); cursor: pointer; border-radius: 6px 6px 0 0; white-space: nowrap; }
+  .onglets button[aria-selected="true"] { background: var(--carte); border-color: var(--bord);
+                    color: var(--texte); font-weight: 600; margin-bottom: -1px; }
+  .onglets small { color: var(--discret); font-weight: 400; }
+  section.onglet { background: var(--carte); border: 1px solid var(--bord); border-top: none; padding: 20px;
+                   border-radius: 0 0 8px 8px; }
+  section.onglet[hidden] { display: none; }
+  .colonnes { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
+  .carte { border: 1px solid var(--bord); border-radius: 8px; padding: 16px; }
+  form { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin-bottom: 16px; }
+  form.pile { flex-direction: column; align-items: stretch; }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--discret); }
+  input, select { font: inherit; padding: 7px 9px; border: 1px solid var(--bord); border-radius: 6px; min-width: 120px; background: #fff; }
+  form.pile input, form.pile select { width: 100%; }
+  .bouton { font: inherit; font-weight: 600; padding: 8px 18px; border: none; border-radius: 6px;
+            background: var(--accent); color: #fff; cursor: pointer; align-self: flex-start; }
+  .bouton.secondaire { background: var(--accent-clair); color: var(--accent); }
+  .bouton:disabled { opacity: .5; cursor: wait; }
+  .lien { background: none; border: none; color: var(--accent); cursor: pointer; font: inherit; padding: 0; text-decoration: underline; }
+  .requete { font-family: ui-monospace, Consolas, monospace; font-size: 13px; color: var(--discret); min-height: 1.4em; word-break: break-all; }
+  .statut { font-weight: 600; min-height: 1.4em; margin: 2px 0 12px; }
+  .aide { font-size: 13px; color: var(--discret); margin: -6px 0 14px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--bord); vertical-align: top; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .03em; color: var(--discret); }
+  td.mono, .mono { font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+  .ok, .NORMAL, .VALIDE { color: var(--vert); font-weight: 600; }
+  .RALENTI, .A_VENIR, .NON_VALIDE { color: var(--orange); font-weight: 600; }
+  .ko, .INTERROMPU, .EXPIRE { color: var(--rouge); font-weight: 600; }
+  .resume { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-bottom: 12px; font-size: 14px; }
+  .resume span { color: var(--discret); }
+  .resume b { color: var(--texte); }
+  .grille { margin-bottom: 18px; }
+  .departs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .departs span { font-family: ui-monospace, Consolas, monospace; font-size: 13px; background: var(--fond);
+                  border: 1px solid var(--bord); border-radius: 4px; padding: 2px 6px; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0 0 12px; font-size: 14px; }
+  dt { color: var(--discret); }
+  dd { margin: 0; }
+  .vide { color: var(--discret); font-style: italic; }
+  .bilan { font-weight: 600; margin-top: 14px; }
+  .groupe td { background: var(--fond); font-weight: 600; font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>MobiliteServiceREST</h1>
+      <p class="sous-titre">Client web de test – service migré vers Spring Boot</p>
+    </div>
+    <div class="session" id="session">Non connecté</div>
+  </header>
+
+  <div class="onglets" role="tablist">
+    <button role="tab" aria-selected="true" data-onglet="trafic">Trafic <small>trafic.1</small></button>
+    <button role="tab" aria-selected="false" data-onglet="itineraire">Itinéraire <small>itinéraire.2</small></button>
+    <button role="tab" aria-selected="false" data-onglet="horaire">Horaires <small>horaire.3</small></button>
+    <button role="tab" aria-selected="false" data-onglet="espace">Mon espace <small>espace.1</small></button>
+    <button role="tab" aria-selected="false" data-onglet="titres">Titres <small>titres.2</small></button>
+    <button role="tab" aria-selected="false" data-onglet="scenarios">Scénarios</button>
+  </div>
+
+  <!-- ===================================================== trafic.1 -->
+  <section class="onglet" id="trafic">
+    <form id="form-trafic">
+      <label>Mode
+        <input id="trafic-mode" list="liste-modes" placeholder="tous" autocomplete="off">
+      </label>
+      <label>Code ligne
+        <input id="trafic-code" placeholder="tous" autocomplete="off" style="min-width:90px;width:90px">
+      </label>
+      <label>État
+        <input id="trafic-etat" list="liste-etats" placeholder="tous" autocomplete="off">
+      </label>
+      <button class="bouton" type="submit">Consulter</button>
+    </form>
+    <datalist id="liste-modes"><option>metro</option><option>rer</option><option>transilien</option><option>tram</option><option>bus</option></datalist>
+    <datalist id="liste-etats"><option>normal</option><option>ralenti</option><option>interrompu</option></datalist>
+    <div class="requete" id="trafic-requete"></div>
+    <div class="statut" id="trafic-statut"></div>
+    <div id="trafic-resultat"></div>
+  </section>
+
+  <!-- ===================================================== itinéraire.2 -->
+  <section class="onglet" id="itineraire" hidden>
+    <form id="form-itineraire">
+      <label>Départ <select id="iti-depart" class="choix-arret"></select></label>
+      <label>Arrivée <select id="iti-arrivee" class="choix-arret"></select></label>
+      <label>Recherche
+        <select id="iti-type">
+          <option value="immediat">Départ immédiat</option>
+          <option value="depart" selected>Partir à</option>
+          <option value="arrivee">Arriver avant</option>
+        </select>
+      </label>
+      <label>Date <input id="iti-date" type="date" value="2026-12-08"></label>
+      <label>Heure <input id="iti-heure" type="time" value="07:10"></label>
+      <button class="bouton" type="submit">Rechercher</button>
+    </form>
+    <p class="aide">Trajets directs uniquement (le service ne gère pas les correspondances).</p>
+    <div class="requete" id="iti-requete"></div>
+    <div class="statut" id="iti-statut"></div>
+    <div id="iti-resultat"></div>
+  </section>
+
+  <!-- ===================================================== horaire.3 -->
+  <section class="onglet" id="horaire" hidden>
+    <form id="form-horaire">
+      <label>Ligne <select id="hor-ligne"></select></label>
+      <label>Calendrier
+        <select id="hor-choix">
+          <option value="date" selected>Selon une date</option>
+          <option value="SEMAINE">Semaine</option>
+          <option value="WEEKEND">Week-end</option>
+          <option value="FERIE">Jour férié</option>
+        </select>
+      </label>
+      <label>Date <input id="hor-date" type="date" value="2026-12-08"></label>
+      <label>Sens
+        <select id="hor-sens"><option value="">les deux</option><option value="0">aller (0)</option><option value="1">retour (1)</option></select>
+      </label>
+      <label>Arrêt <select id="hor-arret" class="choix-arret" data-vide="terminus"></select></label>
+      <button class="bouton" type="submit">Consulter</button>
+    </form>
+    <div class="requete" id="hor-requete"></div>
+    <div class="statut" id="hor-statut"></div>
+    <div id="hor-resultat"></div>
+  </section>
+
+  <!-- ===================================================== espace.1 -->
+  <section class="onglet" id="espace" hidden>
+    <div class="colonnes">
+      <div class="carte">
+        <h2>Connexion</h2>
+        <form id="form-connexion" class="pile">
+          <label>Email <input id="cx-email" type="email" autocomplete="username" placeholder="alice.martin@example.com"></label>
+          <label>Mot de passe <input id="cx-mdp" type="password" autocomplete="current-password"></label>
+          <button class="bouton" type="submit">Se connecter</button>
+        </form>
+        <p class="aide">Comptes de test : alice.martin@example.com, karim.benali@example.com,
+          sophie.legall@example.com – mot de passe <span class="mono">Test1234!</span></p>
+        <div class="statut" id="cx-statut"></div>
+      </div>
+
+      <div class="carte">
+        <h2>Mon profil</h2>
+        <div id="profil-affiche"><p class="vide">Connectez-vous pour voir votre profil.</p></div>
+        <form id="form-profil" class="pile" hidden>
+          <label>Nom <input id="pf-nom"></label>
+          <label>Prénom <input id="pf-prenom"></label>
+          <label>Statut tarifaire
+            <select id="pf-tarif"><option value="PLEIN">Plein tarif</option><option value="REDUIT">Tarif réduit</option></select>
+          </label>
+          <label>Nouveau mot de passe (facultatif) <input id="pf-mdp" type="password" autocomplete="new-password"></label>
+          <button class="bouton" type="submit">Enregistrer</button>
+        </form>
+        <div class="statut" id="pf-statut"></div>
+      </div>
+
+      <div class="carte">
+        <h2>Créer un compte</h2>
+        <form id="form-inscription" class="pile">
+          <label>Email <input id="in-email" type="email" autocomplete="off"></label>
+          <label>Mot de passe (8 caractères minimum) <input id="in-mdp" type="password" autocomplete="new-password"></label>
+          <label>Nom <input id="in-nom"></label>
+          <label>Prénom <input id="in-prenom"></label>
+          <label>Statut tarifaire
+            <select id="in-tarif"><option value="PLEIN">Plein tarif</option><option value="REDUIT">Tarif réduit</option></select>
+          </label>
+          <button class="bouton" type="submit">Créer le compte</button>
+        </form>
+        <div class="statut" id="in-statut"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================== titres.2 -->
+  <section class="onglet" id="titres" hidden>
+    <div class="colonnes">
+      <div class="carte">
+        <h2>Acheter un titre</h2>
+        <form id="form-achat" class="pile">
+          <label>Titre <select id="ac-type"></select></label>
+          <label>Début de validité (forfaits) <input id="ac-date" type="date"></label>
+          <button class="bouton" type="submit">Acheter</button>
+        </form>
+        <p class="aide">Catalogue de MobiliteDonnees.sql. Prix indicatif : le service applique le tarif
+          du profil connecté. Un ticket unitaire n’a pas de date (il est validé plus tard) ;
+          un forfait semaine ou mois est calé sur le lundi ou le 1er du mois.</p>
+        <div class="statut" id="ac-statut"></div>
+      </div>
+
+      <div class="carte">
+        <h2>Consulter un titre</h2>
+        <form id="form-consultation">
+          <label>Numéro du titre <input id="ct-id" type="number" min="1" style="width:120px"></label>
+          <button class="bouton" type="submit">Consulter</button>
+        </form>
+        <div class="statut" id="ct-statut"></div>
+        <div id="ct-resultat"></div>
+      </div>
+    </div>
+    <h2 style="margin-top:20px">Titres achetés pendant cette session</h2>
+    <div id="titres-session"><p class="vide">Aucun achat pour l’instant.</p></div>
+  </section>
+
+  <!-- ===================================================== scénarios -->
+  <section class="onglet" id="scenarios" hidden>
+    <p class="aide" style="margin:0 0 12px">Reprise des principaux cas de la suite SoapUI : statut HTTP attendu
+      et texte attendu dans la réponse. Les achats et l’inscription écrivent réellement en base.</p>
+    <button class="bouton" id="jouer">Jouer les scénarios</button>
+    <table style="margin-top:16px">
+      <thead><tr><th>Scénario</th><th>Requête</th><th>Attendu</th><th>Obtenu</th><th>Verdict</th></tr></thead>
+      <tbody id="resultats"></tbody>
+    </table>
+    <div class="bilan" id="bilan"></div>
+  </section>
+</main>
+
+<script>
+"use strict";
+
+// Racine REST relative : la page est servie par l'application, sous le même context-path
+const API = "webresources";
+
+// Catalogue (table type_titre de MobiliteDonnees.sql) : le service n'expose pas de ressource catalogue
+const CATALOGUE = [
+  { id: 1, libelle: "Ticket Métro-Train-RER",   categorie: "UNITAIRE", plein: 250,  reduit: 125 },
+  { id: 2, libelle: "Ticket Bus-Tram",          categorie: "UNITAIRE", plein: 200,  reduit: 100 },
+  { id: 3, libelle: "Billet Aéroport de Paris", categorie: "UNITAIRE", plein: 1300, reduit: 650 },
+  { id: 4, libelle: "Forfait Navigo Jour",      categorie: "JOUR",     plein: 1200, reduit: 600 },
+  { id: 5, libelle: "Forfait Navigo Semaine",   categorie: "SEMAINE",  plein: 3200, reduit: 1600 },
+  { id: 6, libelle: "Forfait Navigo Mois",      categorie: "MOIS",     plein: 9000, reduit: 4500 }
+];
+
+const $ = id => document.getElementById(id);
+const INJOIGNABLE = "Service injoignable : vérifiez que l'application Spring Boot est démarrée.";
+
+/** Session : identifiants Basic de l'usager connecté (gardés en mémoire seulement). */
+const session = { auth: null, profil: null };
+
+// ------------------------------------------------------------------ appels HTTP
+
+/** Chaîne de requête avec les seuls paramètres renseignés. */
+function requete(parametres) {
+  const p = new URLSearchParams();
+  for (const [nom, valeur] of Object.entries(parametres)) {
+    if (valeur !== undefined && valeur !== null && String(valeur).trim() !== "") p.append(nom, String(valeur).trim());
+  }
+  const s = p.toString();
+  return s ? "?" + s : "";
+}
+
+function basic(email, motDePasse) {
+  const octets = new TextEncoder().encode(email + ":" + motDePasse);
+  return "Basic " + btoa(String.fromCharCode(...octets));
+}
+
+/**
+ * Appel REST. Renvoie { statut, donnees, message }.
+ * credentials "omit" : le navigateur n'affiche pas sa fenêtre de connexion sur un 401
+ * (WWW-Authenticate: Basic) ; l'en-tête Authorization est posé à la main.
+ */
+async function appel(methode, chemin, { corps, auth } = {}) {
+  const entetes = { Accept: "application/json" };
+  if (corps !== undefined) entetes["Content-Type"] = "application/json";
+  if (auth) entetes.Authorization = auth;
+  const reponse = await fetch(API + chemin, {
+    method: methode, headers: entetes, credentials: "omit",
+    body: corps !== undefined ? JSON.stringify(corps) : undefined
+  });
+  const texte = await reponse.text();
+  if (reponse.ok) {
+    let donnees = null;
+    try { donnees = texte ? JSON.parse(texte) : null; } catch { donnees = texte; }
+    return { statut: reponse.status, donnees, message: null, texte };
+  }
+  return { statut: reponse.status, donnees: null, message: texte || reponse.statusText, texte };
+}
+
+/** Affiche « METHODE chemin », bloque le bouton, gère l'erreur réseau. */
+async function executer(prefixe, methode, chemin, options, siSucces) {
+  const statut = $(prefixe + "-statut");
+  if ($(prefixe + "-requete")) $(prefixe + "-requete").textContent = methode + " " + decodeURIComponent(chemin);
+  statut.textContent = "Appel en cours…";
+  statut.className = "statut";
+  const resultat = $(prefixe + "-resultat");
+  if (resultat) resultat.replaceChildren();
+  try {
+    const r = await appel(methode, chemin, options);
+    if (r.message !== null) {
+      statut.textContent = `HTTP ${r.statut} – ${r.message}`;
+      statut.className = "statut ko";
+    } else {
+      statut.textContent = `HTTP ${r.statut}`;
+      statut.className = "statut ok";
+      siSucces(r.donnees, statut);
+    }
+    return r;
+  } catch (e) {
+    statut.textContent = e instanceof TypeError ? INJOIGNABLE : "Erreur : " + e.message;
+    statut.className = "statut ko";
+    return null;
+  }
+}
+
+// ------------------------------------------------------------------ construction de l'affichage
+
+function el(balise, attributs = {}, ...enfants) {
+  const e = document.createElement(balise);
+  for (const [k, v] of Object.entries(attributs)) {
+    if (k === "class") e.className = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v);
+  }
+  for (const enfant of enfants) if (enfant !== null && enfant !== undefined) e.append(enfant);
+  return e;
+}
+
+/** Tableau à partir d'en-têtes et de lignes ; une cellule peut être un texte ou [texte, classe]. */
+function tableau(entetes, lignes) {
+  const corps = el("tbody");
+  for (const ligne of lignes) {
+    const tr = el("tr");
+    for (const c of ligne) {
+      const [texte, classe] = Array.isArray(c) ? c : [c, null];
+      tr.append(el("td", classe ? { class: classe } : {}, texte ?? ""));
+    }
+    corps.append(tr);
+  }
+  return el("table", {}, el("thead", {}, el("tr", {}, ...entetes.map(h => el("th", {}, h)))), corps);
+}
+
+function resume(paires) {
+  return el("div", { class: "resume" }, ...paires.filter(([, v]) => v !== undefined && v !== null)
+    .map(([k, v]) => el("div", {}, el("span", {}, k + " : "), el("b", {}, String(v)))));
+}
+
+const euros = centimes => (centimes / 100).toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
+const dateFr = iso => iso ? new Date(iso).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) : "—";
+const ligneTexte = l => `${l.mode} ${l.code}`;
+
+// ------------------------------------------------------------------ onglets
+
+document.querySelectorAll("[data-onglet]").forEach(bouton => bouton.addEventListener("click", () => {
+  document.querySelectorAll("[data-onglet]").forEach(b => {
+    const actif = b === bouton;
+    b.setAttribute("aria-selected", actif);
+    $(b.dataset.onglet).hidden = !actif;
+  });
+}));
+
+// ------------------------------------------------------------------ listes (arrêts, lignes, catalogue)
+
+async function chargerListes() {
+  try {
+    const arrets = await appel("GET", "/arret");
+    if (arrets.donnees) {
+      const tries = [...arrets.donnees].sort((a, b) => a.id - b.id);
+      document.querySelectorAll(".choix-arret").forEach((select, i) => {
+        select.replaceChildren();
+        if (select.dataset.vide) select.append(el("option", { value: "" }, select.dataset.vide));
+        for (const a of tries) select.append(el("option", { value: a.id }, `${a.id} – ${a.nom}`));
+      });
+      $("iti-depart").value = "1";
+      $("iti-arrivee").value = "5";
+    }
+    const lignes = await appel("GET", "/ligne/trafic");
+    if (lignes.donnees) {
+      $("hor-ligne").replaceChildren(...lignes.donnees.sort((a, b) => a.id - b.id)
+        .map(l => el("option", { value: l.id }, `${ligneTexte(l)} (id ${l.id})`)));
+    }
+  } catch {
+    // service injoignable : le message s'affichera au premier appel
+  }
+  $("ac-type").replaceChildren(...CATALOGUE.map(t => el("option", { value: t.id },
+    `${t.libelle} – ${euros(t.plein)} / réduit ${euros(t.reduit)}`)));
+  majDateAchat();
+}
+
+// ------------------------------------------------------------------ trafic.1
+
+$("form-trafic").addEventListener("submit", e => {
+  e.preventDefault();
+  const chemin = "/ligne/trafic" + requete({ mode: $("trafic-mode").value, code: $("trafic-code").value, etat: $("trafic-etat").value });
+  executer("trafic", "GET", chemin, {}, (lignes, statut) => {
+    statut.textContent += ` – ${lignes.length} ligne(s)`;
+    $("trafic-resultat").append(lignes.length === 0
+      ? el("p", { class: "vide" }, "Aucune ligne.")
+      : tableau(["Mode", "Ligne", "État du trafic"], lignes.map(l => [l.mode, l.code, [l.etatTrafic, l.etatTrafic]])));
+  });
+});
+
+// ------------------------------------------------------------------ itinéraire.2
+
+function majItineraire() {
+  const immediat = $("iti-type").value === "immediat";
+  $("iti-date").disabled = immediat;
+  $("iti-heure").disabled = immediat;
+}
+$("iti-type").addEventListener("change", majItineraire);
+
+$("form-itineraire").addEventListener("submit", e => {
+  e.preventDefault();
+  const type = $("iti-type").value;
+  const p = { depart: $("iti-depart").value, arrivee: $("iti-arrivee").value };
+  if (type !== "immediat") {
+    p.date = $("iti-date").value;
+    p.heure = $("iti-heure").value;
+    if (type === "arrivee") p.type = "arrivee";
+  }
+  executer("iti", "GET", "/itineraire" + requete(p), {}, it => {
+    const libelles = { DEPART_IMMEDIAT: "départ immédiat", DEPART_A: "départ à", ARRIVEE_AVANT: "arrivée avant" };
+    $("iti-resultat").append(
+      resume([["De", it.depart], ["À", it.arrivee], ["Date", it.date], ["Calendrier", it.typeJour],
+              ["Recherche", (libelles[it.typeRecherche] ?? it.typeRecherche) + " " + it.heureReference]]),
+      tableau(["Ligne", "État", "Direction", "Départ", "Arrivée", "Durée", "Arrêts"],
+        (it.trajets ?? []).map(t => [ligneTexte(t), [t.etatTrafic, t.etatTrafic], t.direction,
+          [t.heureDepart, "mono"], [t.heureArrivee, "mono"], t.dureeMinutes + " min", t.nombreArrets])),
+      it.lignesInterrompues?.length
+        ? el("p", { class: "ko", style: "margin-top:10px" }, "Lignes interrompues ignorées : " + it.lignesInterrompues.join(", "))
+        : "");
+  });
+});
+
+// ------------------------------------------------------------------ horaire.3
+
+$("hor-choix").addEventListener("change", () => { $("hor-date").disabled = $("hor-choix").value !== "date"; });
+
+$("form-horaire").addEventListener("submit", e => {
+  e.preventDefault();
+  const choix = $("hor-choix").value;
+  const p = { sens: $("hor-sens").value, arret: $("hor-arret").value };
+  if (choix === "date") p.date = $("hor-date").value; else p.typeJour = choix;
+  executer("hor", "GET", `/horaire/lignes/${$("hor-ligne").value}` + requete(p), {}, g => {
+    const zone = $("hor-resultat");
+    zone.append(resume([["Ligne", ligneTexte(g)], ["Date", g.date], ["Calendrier", g.typeJour]]));
+    for (const s of g.grilles ?? []) {
+      zone.append(el("div", { class: "grille carte" },
+        el("h2", {}, `Sens ${s.sens} : ${s.origine} → ${s.direction}`),
+        resume([["Arrêt", s.arret], ["Premier départ", s.premierDepart], ["Dernier départ", s.dernierDepart],
+                ["Départs", s.nombreDeparts]]),
+        el("div", { class: "departs" }, ...(s.departs ?? []).map(h => el("span", {}, h)))));
+    }
+  });
+});
+
+// ------------------------------------------------------------------ espace.1
+
+function majSession() {
+  const zone = $("session");
+  zone.replaceChildren();
+  if (session.profil) {
+    zone.append("Connecté : ", el("strong", {}, `${session.profil.prenom ?? ""} ${session.profil.nom ?? ""}`.trim() || session.profil.email),
+      ` (${session.profil.statutTarifaire}) `, el("button", { class: "lien", onclick: deconnecter }, "Se déconnecter"));
+  } else {
+    zone.append("Non connecté");
+  }
+  afficherProfil();
+}
+
+function afficherProfil() {
+  const zone = $("profil-affiche");
+  const p = session.profil;
+  $("form-profil").hidden = !p;
+  if (!p) { zone.replaceChildren(el("p", { class: "vide" }, "Connectez-vous pour voir votre profil.")); return; }
+  zone.replaceChildren(el("dl", {},
+    el("dt", {}, "Numéro"), el("dd", {}, String(p.id)),
+    el("dt", {}, "Email"), el("dd", {}, p.email),
+    el("dt", {}, "Nom"), el("dd", {}, p.nom ?? "—"),
+    el("dt", {}, "Prénom"), el("dd", {}, p.prenom ?? "—"),
+    el("dt", {}, "Statut"), el("dd", {}, p.statutTarifaire)));
+  $("pf-nom").value = p.nom ?? "";
+  $("pf-prenom").value = p.prenom ?? "";
+  $("pf-tarif").value = p.statutTarifaire;
+  $("pf-mdp").value = "";
+}
+
+function deconnecter() {
+  session.auth = null;
+  session.profil = null;
+  $("cx-statut").textContent = "";
+  majSession();
+}
+
+async function connecter(email, motDePasse) {
+  const auth = basic(email, motDePasse);
+  return executer("cx", "GET", "/espace/profil", { auth }, profil => {
+    session.auth = auth;
+    session.profil = profil;
+    $("cx-statut").textContent += " – connecté";
+    majSession();
+  });
+}
+
+$("form-connexion").addEventListener("submit", e => {
+  e.preventDefault();
+  connecter($("cx-email").value.trim(), $("cx-mdp").value);
+});
+
+$("form-profil").addEventListener("submit", e => {
+  e.preventDefault();
+  const saisie = { nom: $("pf-nom").value, prenom: $("pf-prenom").value, statutTarifaire: $("pf-tarif").value };
+  const nouveau = $("pf-mdp").value;
+  if (nouveau) saisie.motDePasse = nouveau;
+  executer("pf", "PUT", "/espace/profil", { corps: saisie, auth: session.auth }, profil => {
+    session.profil = profil;
+    if (nouveau) session.auth = basic(profil.email, nouveau);
+    $("pf-statut").textContent += " – profil enregistré";
+    majSession();
+  });
+});
+
+$("form-inscription").addEventListener("submit", e => {
+  e.preventDefault();
+  const saisie = { email: $("in-email").value.trim(), motDePasse: $("in-mdp").value,
+                   nom: $("in-nom").value, prenom: $("in-prenom").value, statutTarifaire: $("in-tarif").value };
+  executer("in", "POST", "/espace/inscription", { corps: saisie }, profil => {
+    $("in-statut").textContent = `HTTP 201 – compte n° ${profil.id} créé, vous êtes connecté`;
+    session.auth = basic(saisie.email, saisie.motDePasse);
+    session.profil = profil;
+    majSession();
+  });
+});
+
+// ------------------------------------------------------------------ titres.2
+
+const achats = [];
+
+function majDateAchat() {
+  const type = CATALOGUE.find(t => t.id === Number($("ac-type").value));
+  const unitaire = !type || type.categorie === "UNITAIRE";
+  $("ac-date").disabled = unitaire;
+  if (unitaire) $("ac-date").value = "";
+}
+$("ac-type").addEventListener("change", majDateAchat);
+
+function detailTitre(t) {
+  return el("dl", {},
+    el("dt", {}, "Numéro"), el("dd", {}, String(t.id)),
+    el("dt", {}, "Titre"), el("dd", {}, `${t.libelle} (${t.categorie})`),
+    el("dt", {}, "Acheté le"), el("dd", {}, dateFr(t.dateAchat)),
+    el("dt", {}, "Prix payé"), el("dd", {}, euros(t.prixPaye)),
+    el("dt", {}, "Validité"), el("dd", {}, t.dateDebutValidite ? `du ${dateFr(t.dateDebutValidite)} au ${dateFr(t.dateFinValidite)}` : "à valider"),
+    el("dt", {}, "État"), el("dd", { class: t.etat }, t.etat));
+}
+
+function afficherAchats() {
+  $("titres-session").replaceChildren(achats.length === 0
+    ? el("p", { class: "vide" }, "Aucun achat pour l’instant.")
+    : tableau(["N°", "Titre", "Prix payé", "Validité", "État"], achats.map(t => [
+        t.id, t.libelle, euros(t.prixPaye),
+        t.dateDebutValidite ? `${dateFr(t.dateDebutValidite)} → ${dateFr(t.dateFinValidite)}` : "à valider",
+        [t.etat, t.etat]])));
+}
+
+$("form-achat").addEventListener("submit", e => {
+  e.preventDefault();
+  const achat = { typeTitreId: Number($("ac-type").value) };
+  if ($("ac-date").value) achat.dateValidite = $("ac-date").value;
+  executer("ac", "POST", "/portefeuille/titres", { corps: achat, auth: session.auth }, titre => {
+    $("ac-statut").textContent += ` – titre n° ${titre.id} acheté (${euros(titre.prixPaye)})`;
+    achats.unshift(titre);
+    afficherAchats();
+  });
+});
+
+$("form-consultation").addEventListener("submit", e => {
+  e.preventDefault();
+  executer("ct", "GET", "/portefeuille/titres/" + encodeURIComponent($("ct-id").value), { auth: session.auth },
+    titre => $("ct-resultat").append(detailTitre(titre)));
+});
+
+// ------------------------------------------------------------------ scénarios (repris de la suite SoapUI)
+
+const ALICE = basic("alice.martin@example.com", "Test1234!");
+const MAUVAIS = basic("alice.martin@example.com", "mauvais");
+
+/** {email} est remplacé par une adresse unique à chaque exécution. */
+const SCENARIOS = [
+  ["trafic.1", "Toutes les lignes", "GET", "/ligne/trafic", null, null, 200, "RALENTI"],
+  ["trafic.1", "Ligne précise, casse ignorée", "GET", "/ligne/trafic?mode=tram&code=t2", null, null, 200, "INTERROMPU"],
+  ["trafic.1", "Erreur 400 mode inconnu", "GET", "/ligne/trafic?mode=avion", null, null, 400, "Valeur invalide pour 'mode'"],
+  ["trafic.1", "Erreur 404 ligne inexistante", "GET", "/ligne/trafic?mode=metro&code=99", null, null, 404, "Aucune ligne"],
+  ["itinéraire.2", "Départ à 07:10", "GET", "/itineraire?depart=1&arrivee=5&date=2026-12-08&heure=07:10", null, null, 200, "07:15"],
+  ["itinéraire.2", "Arrivée avant 08:00", "GET", "/itineraire?depart=1&arrivee=5&date=2026-12-08&heure=08:00&type=arrivee", null, null, 200, "ARRIVEE_AVANT"],
+  ["itinéraire.2", "Départ un samedi", "GET", "/itineraire?depart=1&arrivee=5&date=2026-12-12&heure=07:10", null, null, 200, "WEEKEND"],
+  ["itinéraire.2", "Erreur 404 plus aucun départ", "GET", "/itineraire?depart=1&arrivee=5&date=2026-12-08&heure=23:50", null, null, 404, "plus aucun"],
+  ["itinéraire.2", "Erreur 404 ligne interrompue", "GET", "/itineraire?depart=1&arrivee=17&date=2026-12-08&heure=07:10", null, null, 404, "TRAM T2"],
+  ["itinéraire.2", "Erreur 400 départ = arrivée", "GET", "/itineraire?depart=5&arrivee=5", null, null, 400, "identiques"],
+  ["horaire.3", "RER A un mardi", "GET", "/horaire/lignes/1?date=2026-12-08", null, null, 200, "SEMAINE"],
+  ["horaire.3", "RER A à Noël", "GET", "/horaire/lignes/1?date=2026-12-25", null, null, 200, "FERIE"],
+  ["horaire.3", "Un sens, à Châtelet", "GET", "/horaire/lignes/1?date=2026-12-08&sens=0&arret=4", null, null, 200, "05:37"],
+  ["horaire.3", "Erreur 404 arrêt non desservi", "GET", "/horaire/lignes/3?date=2026-12-08&arret=1", null, null, 404, "pas desservi"],
+  ["horaire.3", "Erreur 400 date et typeJour", "GET", "/horaire/lignes/1?date=2026-12-25&typeJour=semaine", null, null, 400, "pas les deux"],
+  ["espace.1", "Connexion Alice", "GET", "/espace/profil", ALICE, null, 200, "alice.martin@example.com"],
+  ["espace.1", "Erreur 401 mauvais mot de passe", "GET", "/espace/profil", MAUVAIS, null, 401, "incorrect"],
+  ["espace.1", "Inscription", "POST", "/espace/inscription", null,
+    { email: "{email}", motDePasse: "Secret123", nom: "Test", prenom: "Client", statutTarifaire: "reduit" }, 201, "REDUIT"],
+  ["espace.1", "Erreur 409 email déjà utilisé", "POST", "/espace/inscription", null,
+    { email: "{email}", motDePasse: "Secret123" }, 409, "Un compte existe"],
+  ["espace.1", "Erreur 400 mot de passe trop court", "POST", "/espace/inscription", null,
+    { email: "court@example.com", motDePasse: "court" }, 400, "8 caract"],
+  ["espace.1", "Modification du prénom", "PUT", "/espace/profil", ALICE, { prenom: "Alicia" }, 200, "Alicia"],
+  ["espace.1", "Remise du prénom d'origine", "PUT", "/espace/profil", ALICE, { prenom: "Alice" }, 200, "Alice"],
+  ["titres.2", "Achat ticket unitaire", "POST", "/portefeuille/titres", ALICE, { typeTitreId: 1 }, 201, "NON_VALIDE"],
+  ["titres.2", "Achat Navigo Semaine à venir", "POST", "/portefeuille/titres", ALICE, { typeTitreId: 5, dateValidite: "2027-06-16" }, 201, "A_VENIR"],
+  ["titres.2", "Erreur 404 titre d'un autre usager", "GET", "/portefeuille/titres/3", ALICE, null, 404, "introuvable"],
+  ["titres.2", "Erreur 400 date dans le passé", "POST", "/portefeuille/titres", ALICE, { typeTitreId: 4, dateValidite: "2026-12-01" }, 400, "dans le pass"],
+  ["titres.2", "Erreur 401 achat sans authentification", "POST", "/portefeuille/titres", null, { typeTitreId: 1 }, 401, null]
+].map(([fonction, titre, methode, chemin, auth, corps, statut, contient]) =>
+  ({ fonction, titre, methode, chemin, auth, corps, statut, contient }));
+
+$("jouer").addEventListener("click", async () => {
+  $("jouer").disabled = true;
+  $("resultats").replaceChildren();
+  $("bilan").textContent = "";
+  const email = `client${Date.now()}@example.com`;
+  let echecs = 0;
+  let fonction = null;
+  try {
+    for (const s of SCENARIOS) {
+      if (s.fonction !== fonction) {
+        fonction = s.fonction;
+        $("resultats").append(el("tr", { class: "groupe" }, el("td", { colspan: 5 }, fonction)));
+      }
+      const corps = s.corps ? JSON.parse(JSON.stringify(s.corps).replaceAll("{email}", email)) : undefined;
+      const r = await appel(s.methode, s.chemin, { corps, auth: s.auth });
+      const conforme = r.statut === s.statut && (!s.contient || r.texte.includes(s.contient));
+      if (!conforme) echecs++;
+      const extrait = r.texte.length > 90 ? r.texte.slice(0, 90) + "…" : r.texte;
+      $("resultats").append(el("tr", {},
+        el("td", {}, s.titre),
+        el("td", { class: "mono" }, `${s.methode} ${s.chemin}`),
+        el("td", {}, `${s.statut}` + (s.contient ? ` + « ${s.contient} »` : "")),
+        el("td", { class: "mono" }, `${r.statut} ${extrait}`),
+        el("td", { class: conforme ? "ok" : "ko" }, conforme ? "OK" : "ÉCHEC")));
+    }
+    const total = SCENARIOS.length;
+    $("bilan").textContent = echecs === 0
+      ? `Bilan : ${total} scénarios sur ${total} réussis.`
+      : `Bilan : ${echecs} scénario(s) en échec sur ${total}.`;
+    $("bilan").className = "bilan " + (echecs === 0 ? "ok" : "ko");
+  } catch (e) {
+    $("bilan").textContent = e instanceof TypeError ? INJOIGNABLE : "Erreur : " + e.message;
+    $("bilan").className = "bilan ko";
+  } finally {
+    $("jouer").disabled = false;
+  }
+});
+
+// ------------------------------------------------------------------ démarrage
+
+majItineraire();
+majSession();
+chargerListes();
+</script>
+</body>
+</html>
