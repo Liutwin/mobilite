@@ -1,31 +1,53 @@
 # =====================================================================
 # MobiliteServiceREST + serveur Derby, chacun dans son conteneur.
-#   docker compose up --build
-# Service : http://localhost:8080/MobiliteServiceREST/webresources/ligne/trafic
-# Base    : jdbc:derby://localhost:1527/mobiliteBDD (utilisateur/mot de passe mobilite)
+#
+# En local      : docker compose up --build   (utilise les lignes build:)
+#   Service     : http://localhost:8080/MobiliteServiceREST/webresources/ligne/trafic
+#   Base        : jdbc:derby://localhost:1527/mobiliteBDD (utilisateur/mot de passe mobilite)
+#
+# Sur le VPS    : docker compose pull && docker compose up -d --no-build
+#   Les images sont construites par GitHub Actions et publiées sur ghcr.io.
+#   Le fichier .env (généré par le workflow) fixe MOBILITE_PORT=3020 ;
+#   le Nginx de l'hôte relaie https://mobilite.liutwin.com vers 127.0.0.1:3020.
+#
+# Les ports sont publiés sur 127.0.0.1 uniquement : un port publié sur 0.0.0.0
+# serait joignable depuis Internet malgré ufw, car Docker insère ses propres
+# règles avant celles du pare-feu.
 # Auteurs : Liutwin / Claude
 # =====================================================================
 services:
   derby:
+    image: ghcr.io/liutwin/mobilite-derby:latest
     build:
       context: .
       dockerfile: docker/derby/Dockerfile
-    image: mobilite-derby
+    container_name: mobilite-derby
     ports:
-      - "1527:1527"
+      # Accès depuis le poste (NetBeans, DBeaver) en local, ou par tunnel SSH sur le VPS
+      - "127.0.0.1:${DERBY_PORT:-1527}:1527"
+    environment:
+      # Limite la mémoire de la JVM pour cohabiter avec les autres sites du VPS
+      JAVA_TOOL_OPTIONS: "-Xmx256m"
     volumes:
       - donnees-derby:/data
+    restart: unless-stopped
 
   application:
+    image: ghcr.io/liutwin/mobilite-service:latest
     build: .
-    image: mobilite-service
+    container_name: mobilite-service
     depends_on:
       derby:
         condition: service_healthy
     environment:
       SPRING_DATASOURCE_URL: jdbc:derby://derby:1527/mobiliteBDD
+      # Derrière le Nginx de l'hôte : les en-têtes X-Forwarded-* sont pris en compte,
+      # pour que l'en-tête Location des réponses 201 soit en https://mobilite.liutwin.com
+      SERVER_FORWARD_HEADERS_STRATEGY: native
+      JAVA_TOOL_OPTIONS: "-Xmx384m"
     ports:
-      - "8080:8080"
+      - "127.0.0.1:${MOBILITE_PORT:-8080}:8080"
+    restart: unless-stopped
 
 volumes:
   donnees-derby:
