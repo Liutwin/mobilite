@@ -26,11 +26,17 @@ public class HorlogeFixe {
     public static final LocalDateTime MAINTENANT = LocalDateTime.of(2026, 12, 9, 10, 0);
 
     /**
-     * @return une horloge figée, prioritaire sur l'horloge système
+     * Horloge figée, prioritaire sur l'horloge système de {@code HorlogeConfig}.
+     * <p>
+     * La méthode ne doit pas s'appeler {@code horlogeFixe} : la classe, déclarée dans
+     * {@code @SpringBootTest(classes = ...)}, est elle-même enregistrée sous le nom
+     * {@code horlogeFixe}, et Spring Boot refuse deux beans du même nom.
+     *
+     * @return une horloge figée
      */
     @Bean
     @Primary
-    public Clock horlogeFixe() {
+    public Clock horlogeDesTests() {
         return Clock.fixed(MAINTENANT.atZone(PARIS).toInstant(), PARIS);
     }
 }
