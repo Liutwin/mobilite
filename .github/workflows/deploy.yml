@@ -1,9 +1,9 @@
 name: Deploy
 
 # Déploiement de MobiliteServiceREST (Spring Boot + Derby) sur https://mobilite.liutwin.com
-# test   → mvn verify (tests unitaires, tests d'intégration MockMvc, seuil JaCoCo)
-# build  → images Docker du service et de la base, publiées sur ghcr.io
-# deploy → copie du compose sur le VPS, pull, redémarrage, vérification du service
+#   test   → mvn verify : tests unitaires, tests d'intégration (scénarios SoapUI), seuil JaCoCo
+#   build  → images Docker du service et du serveur Derby, publiées sur ghcr.io
+#   deploy → copie du compose sur le VPS, pull, redémarrage, vérification du service
 # Auteurs : Liutwin / Claude
 
 on:
@@ -24,6 +24,7 @@ env:
   REGISTRY: ghcr.io
   PROJECT_PATH: /srv/mobilite
   # Port de l'hôte vers lequel le Nginx du VPS relaie mobilite.liutwin.com
+  # (kanban utilise 3010, les autres sites 3000 à 3002 et 8000 à 8002)
   MOBILITE_PORT: "3020"
 
 jobs:
@@ -38,8 +39,8 @@ jobs:
           java-version: "21"
           cache: maven
 
-      # Derby embarqué en mémoire (src/test/resources/application.properties) :
-      # aucune base externe n'est nécessaire pendant les tests.
+      # Les tests utilisent un Derby embarqué en mémoire (src/test/resources) :
+      # aucune base externe n'est nécessaire.
       - run: mvn -B verify
 
       # Rapport de couverture téléchargeable depuis la page du run, même en cas d'échec
@@ -49,6 +50,18 @@ jobs:
         with:
           name: jacoco
           path: target/site/jacoco/
+          if-no-files-found: ignore
+
+      # En cas d'échec : rapports Surefire (pile complète de chaque erreur, dont la cause
+      # du premier échec de démarrage du contexte Spring) et journal de Derby
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapports-tests
+          path: |
+            target/surefire-reports/
+            target/derby.log
           if-no-files-found: ignore
 
   build:
@@ -70,7 +83,7 @@ jobs:
       - name: Set owner name lowercase
         run: echo "OWNER=$(echo ${{ github.repository_owner }} | tr '[:upper:]' '[:lower:]')" >> $GITHUB_ENV
 
-      # Buildx est nécessaire pour le cache GitHub Actions (dépendances Maven gardées entre deux runs)
+      # Buildx permet le cache GitHub Actions (dépendances Maven gardées d'un run à l'autre)
       - uses: docker/setup-buildx-action@v3
 
       - name: Login to GitHub Container Registry
@@ -124,22 +137,23 @@ jobs:
             echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
             cd "$PROJECT_PATH"
 
-            # Aucun secret : les identifiants mobilite/mobilite sont imposés par le sujet
+            # Pas de secret : les identifiants mobilite/mobilite sont imposés par le sujet,
             # et la base n'est joignable que depuis le réseau Docker et 127.0.0.1.
             cat > .env <<EOF
             MOBILITE_PORT=$MOBILITE_PORT
+            DERBY_PORT=1527
             EOF
 
             docker compose pull
-            docker compose up -d --no-build
+            docker compose up -d --no-build --remove-orphans
             docker image prune -f
             docker logout ghcr.io
 
-            # Vérification : le service doit répondre dans les 2 minutes
+            # Vérification : trafic.1 doit répondre dans les 2 minutes
             # (premier démarrage : création de la base, puis démarrage de Spring)
             URL="http://127.0.0.1:$MOBILITE_PORT/MobiliteServiceREST/webresources/ligne/trafic"
             for i in $(seq 1 24); do
-              if curl -fsS -o /dev/null -H "Accept: application/json" "$URL"; then
+              if curl -fsS -o /dev/null -H "Accept: application/xml" "$URL"; then
                 echo "Service opérationnel : $URL"
                 exit 0
               fi
